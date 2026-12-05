@@ -22,10 +22,19 @@
 
   let state = readState();
   if (!state.activeDay) state.activeDay = defaultDayId();
-  if (!state.checks) state.checks = {};
+  if (!state.done) state.done = {};
   if (!state.ssOverrides) state.ssOverrides = {};
 
-  let ssTarget = null;
+  // Migrate old per-set checks → whole-exercise done flags once.
+  if (state.checks && typeof state.checks === "object") {
+    Object.entries(state.checks).forEach(([id, sets]) => {
+      if (state.done[id] != null) return;
+      const values = sets && typeof sets === "object" ? Object.values(sets) : [];
+      if (values.length && values.every(Boolean)) state.done[id] = true;
+    });
+    delete state.checks;
+    writeState(state);
+  }
 
   function dayById(id) {
     return WEEK.find((d) => d.id === id) || WEEK[0];
@@ -38,37 +47,30 @@
     return exercise.supersetGroup || null;
   }
 
-  function setCheck(exerciseId, setIndex, done) {
-    if (!state.checks[exerciseId]) state.checks[exerciseId] = {};
-    state.checks[exerciseId][setIndex] = done;
+  function isExerciseDone(exercise) {
+    return Boolean(state.done[exercise.id]);
+  }
+
+  function setExerciseDone(exercise, done) {
+    if (done) state.done[exercise.id] = true;
+    else delete state.done[exercise.id];
     writeState(state);
   }
 
-  function isChecked(exerciseId, setIndex) {
-    return Boolean(state.checks[exerciseId]?.[setIndex]);
-  }
-
-  function completedSets(exercise) {
-    let n = 0;
-    for (let i = 0; i < exercise.sets; i += 1) n += isChecked(exercise.id, i) ? 1 : 0;
-    return n;
-  }
-
   function dayProgress(day) {
-    let total = 0;
-    let done = 0;
+    let totalEx = 0;
+    let doneEx = 0;
     day.blocks.forEach((block) => {
       block.exercises.forEach((ex) => {
-        total += ex.sets;
-        done += completedSets(ex);
+        totalEx += 1;
+        if (isExerciseDone(ex)) doneEx += 1;
       });
     });
-    return { total, done, pct: total ? Math.round((done / total) * 100) : 0 };
-  }
-
-  function ssColor(i) {
-    const palette = ["#e85d04", "#0077b6", "#2a9d8f", "#9b2226", "#6a4c93"];
-    return palette[i % palette.length];
+    return {
+      totalEx,
+      doneEx,
+      pct: totalEx ? Math.round((doneEx / totalEx) * 100) : 0
+    };
   }
 
   function collectGroups(day) {
@@ -79,7 +81,7 @@
         const g = effectiveGroup(ex);
         if (!g) return;
         if (!map.has(g)) {
-          map.set(g, { id: g, index: order.length + 1, color: ssColor(order.length) });
+          map.set(g, { id: g, index: order.length + 1 });
           order.push(g);
         }
       });
@@ -88,13 +90,11 @@
   }
 
   function closeSsSheet() {
-    ssTarget = null;
     $("#ssSheet").hidden = true;
     $("#ssBackdrop").hidden = true;
   }
 
   function openSsSheet(exercise) {
-    ssTarget = exercise;
     const day = dayById(state.activeDay);
     const current = effectiveGroup(exercise);
     const groups = collectGroups(day);
@@ -169,7 +169,7 @@
     const day = dayById(dayId);
     day.blocks.forEach((block) => {
       block.exercises.forEach((ex) => {
-        delete state.checks[ex.id];
+        delete state.done[ex.id];
       });
     });
     writeState(state);
@@ -184,11 +184,7 @@
       btn.type = "button";
       btn.className = `day-tab${d.id === day.id ? " is-active" : ""}`;
       btn.setAttribute("aria-pressed", d.id === day.id ? "true" : "false");
-      const focusBit =
-        !d.blocks.length || d.focus === "Rest" || d.focus.startsWith("Rest")
-          ? "Rest"
-          : d.focus.split("·")[0].trim();
-      btn.innerHTML = `<span>${d.short}</span><strong>${focusBit}</strong>`;
+      btn.textContent = d.short;
       btn.addEventListener("click", () => {
         state.activeDay = d.id;
         writeState(state);
@@ -206,69 +202,67 @@
     });
   }
 
-  function renderExercise(ex, groupMeta) {
-    const group = effectiveGroup(ex);
-    const article = document.createElement("article");
-    article.className = `exercise${group ? " is-superset" : ""}`;
-    if (group) article.style.setProperty("--ss-color", groupMeta.color);
+  function syncRow(article, ex, checkBtn) {
+    const done = isExerciseDone(ex);
+    article.classList.toggle("is-done", done);
+    checkBtn.classList.toggle("is-done", done);
+    checkBtn.setAttribute("aria-pressed", done ? "true" : "false");
+    checkBtn.setAttribute("aria-label", done ? `Mark ${ex.name} not done` : `Mark ${ex.name} done`);
+    checkBtn.textContent = done ? "✓" : "";
+  }
 
-    const head = document.createElement("div");
+  function renderExercise(ex, groups) {
+    const group = effectiveGroup(ex);
+    const groupMeta = group ? groups.get(group) : null;
+    const done = isExerciseDone(ex);
+    const article = document.createElement("article");
+    article.className = `exercise${done ? " is-done" : ""}`;
+
+    const top = document.createElement("div");
+    top.className = "exercise-top";
+
+    const checkBtn = document.createElement("button");
+    checkBtn.type = "button";
+    checkBtn.className = `todo-check${done ? " is-done" : ""}`;
+    checkBtn.setAttribute("aria-pressed", done ? "true" : "false");
+    checkBtn.setAttribute("aria-label", done ? `Mark ${ex.name} not done` : `Mark ${ex.name} done`);
+    checkBtn.textContent = done ? "✓" : "";
+
+    const head = document.createElement("button");
+    head.type = "button";
     head.className = "exercise-head";
-    const titleWrap = document.createElement("div");
+    head.setAttribute("aria-label", done ? `Mark ${ex.name} not done` : `Mark ${ex.name} done`);
     const title = document.createElement("h3");
     title.textContent = ex.name;
-    const detail = document.createElement("p");
-    detail.className = "exercise-detail";
-    detail.textContent = ex.detail || "";
-    titleWrap.append(title, detail);
+    const meta = document.createElement("p");
+    meta.className = "exercise-meta";
+    const bits = [];
+    if (ex.detail) bits.push(ex.detail);
+    if (groupMeta) bits.push(`SS ${groupMeta.index}`);
+    meta.textContent = bits.join(" · ");
+    head.append(title);
+    if (bits.length) head.append(meta);
 
-    const badges = document.createElement("div");
-    badges.className = "exercise-badges";
-    if (group) {
-      const ss = document.createElement("span");
-      ss.className = "badge ss";
-      ss.textContent = `SS ${groupMeta.index}`;
-      badges.append(ss);
-    }
-    const meta = document.createElement("span");
-    meta.className = "badge meta";
-    meta.textContent = `${ex.sets} × ${ex.reps}`;
-    badges.append(meta);
-    head.append(titleWrap, badges);
-
-    const tools = document.createElement("div");
-    tools.className = "exercise-tools";
     const ssBtn = document.createElement("button");
     ssBtn.type = "button";
-    ssBtn.className = `ss-toggle${group ? " is-on" : ""}`;
-    ssBtn.textContent = group ? `Superset on · SS ${groupMeta.index}` : "Superset options";
-    ssBtn.addEventListener("click", () => openSsSheet(ex));
-    const rest = document.createElement("span");
-    rest.className = "rest-note";
-    rest.textContent = ex.rest || "";
-    tools.append(ssBtn, rest);
+    ssBtn.className = `ss-link${group ? " is-on" : ""}`;
+    ssBtn.textContent = groupMeta ? `SS${groupMeta.index}` : "SS";
+    ssBtn.setAttribute("aria-label", `Superset options for ${ex.name}`);
+    ssBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      openSsSheet(ex);
+    });
 
-    const sets = document.createElement("div");
-    sets.className = "set-row";
-    sets.setAttribute("role", "group");
-    sets.setAttribute("aria-label", `${ex.name} sets`);
-    for (let i = 0; i < ex.sets; i += 1) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = `set-btn${isChecked(ex.id, i) ? " is-done" : ""}`;
-      btn.setAttribute("aria-pressed", isChecked(ex.id, i) ? "true" : "false");
-      btn.innerHTML = `${i + 1}<small>Set</small>`;
-      btn.addEventListener("click", () => {
-        const next = !isChecked(ex.id, i);
-        setCheck(ex.id, i, next);
-        btn.classList.toggle("is-done", next);
-        btn.setAttribute("aria-pressed", next ? "true" : "false");
-        updateProgress(dayById(state.activeDay));
-      });
-      sets.append(btn);
-    }
+    const toggleDone = () => {
+      setExerciseDone(ex, !isExerciseDone(ex));
+      syncRow(article, ex, checkBtn);
+      updateProgress(dayById(state.activeDay));
+    };
+    checkBtn.addEventListener("click", toggleDone);
+    head.addEventListener("click", toggleDone);
 
-    article.append(head, tools, sets);
+    top.append(checkBtn, head, ssBtn);
+    article.append(top);
     return article;
   }
 
@@ -279,7 +273,6 @@
     const header = document.createElement("header");
     header.className = "sheet-header";
     header.innerHTML = `
-      <p class="eyebrow">${day.label}</p>
       <h2>${day.focus}</h2>
       <p class="sheet-note">${day.note || ""}</p>
     `;
@@ -289,26 +282,12 @@
     if (!day.blocks.length) {
       const empty = document.createElement("div");
       empty.className = "empty-day";
-      empty.innerHTML = `<p>${day.label} is a rest day.</p><p>Swipe the day strip for Chest/Tri, Shoulder/Leg, or Lat/Bi.</p>`;
+      empty.innerHTML = `<p>Rest day</p><p>Pick another day above when you’re ready.</p>`;
       sheet.append(empty);
       return;
     }
 
     const groups = collectGroups(day);
-    if (groups.size) {
-      const legend = document.createElement("div");
-      legend.className = "ss-legend";
-      legend.innerHTML = `<p class="eyebrow">Supersets today</p>`;
-      const list = document.createElement("ul");
-      groups.forEach((meta, id) => {
-        const li = document.createElement("li");
-        li.innerHTML = `<span class="ss-dot" style="background:${meta.color}"></span><strong>SS ${meta.index}</strong> ${SUPERSET_LABELS[id] || id}`;
-        list.append(li);
-      });
-      legend.append(list);
-      sheet.append(legend);
-    }
-
     day.blocks.forEach((block) => {
       const section = document.createElement("section");
       section.className = "muscle-block";
@@ -320,49 +299,16 @@
       h.textContent = block.muscle;
       section.append(h);
 
-      let i = 0;
-      while (i < block.exercises.length) {
-        const ex = block.exercises[i];
-        const g = effectiveGroup(ex);
-        if (g) {
-          const pair = document.createElement("div");
-          pair.className = "superset-pair";
-          pair.style.setProperty("--ss-color", groups.get(g).color);
-          const label = document.createElement("div");
-          label.className = "superset-pair-label";
-          label.textContent = `Superset ${groups.get(g).index} · ${SUPERSET_LABELS[g] || g}`;
-          pair.append(label);
-          while (i < block.exercises.length && effectiveGroup(block.exercises[i]) === g) {
-            pair.append(renderExercise(block.exercises[i], groups.get(g)));
-            i += 1;
-          }
-          section.append(pair);
-        } else {
-          section.append(renderExercise(ex, { index: 0, color: "#888" }));
-          i += 1;
-        }
-      }
+      block.exercises.forEach((ex) => {
+        section.append(renderExercise(ex, groups));
+      });
       sheet.append(section);
     });
-
-    const footer = document.createElement("div");
-    footer.className = "sheet-actions";
-    const reset = document.createElement("button");
-    reset.type = "button";
-    reset.className = "ghost-button";
-    reset.textContent = "Reset today's checks";
-    reset.addEventListener("click", () => {
-      if (confirm(`Clear all set checks for ${day.label}?`)) clearDayChecks(day.id);
-    });
-    footer.append(reset);
-    sheet.append(footer);
   }
 
   function updateProgress(day) {
-    const { done, total, pct } = dayProgress(day);
-    $("#progressLabel").textContent = total ? `${done} / ${total} sets` : "Rest day";
-    $("#progressPct").textContent = `${pct}%`;
-    $("#progressFocus").textContent = day.focus;
+    const { doneEx, totalEx, pct } = dayProgress(day);
+    $("#progressLabel").textContent = totalEx ? `${doneEx}/${totalEx}` : "Rest";
     $("#progressFill").style.width = `${pct}%`;
     $(".progress-bar")?.setAttribute("aria-valuenow", String(pct));
   }
@@ -372,11 +318,15 @@
     document.body.dataset.day = day.id;
     renderNav(day);
     renderSheet(day);
-    $("#brandDay").textContent = day.short;
   }
 
   $("#ssSheetCancel")?.addEventListener("click", closeSsSheet);
   $("#ssBackdrop")?.addEventListener("click", closeSsSheet);
+  $("#resetDay")?.addEventListener("click", () => {
+    const day = dayById(state.activeDay);
+    if (!day.blocks.length) return;
+    if (confirm(`Reset ${day.label}?`)) clearDayChecks(day.id);
+  });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") closeSsSheet();
   });

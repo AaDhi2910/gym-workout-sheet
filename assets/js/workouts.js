@@ -4,8 +4,8 @@ const WEEK = [
     id: "monday",
     short: "Mon",
     label: "Monday",
-    focus: "Chest · Triceps",
-    note: "Push day. Hit chest first, finish with arms.",
+    focus: "Chest · Tri",
+    note: "Push day. Chest first, finish with triceps.",
     blocks: [
       {
         id: "mon-chest",
@@ -88,152 +88,51 @@ const WEEK = [
     id: "tuesday",
     short: "Tue",
     label: "Tuesday",
-    focus: "Shoulder · Legs",
-    note: "Delts then lower body. Keep supersets honest — no long rests mid-pair.",
+    focus: "Lat · Bi",
+    note: "Pull day. Lats first, finish with biceps.",
     blocks: [
       {
-        id: "tue-shoulder",
-        muscle: "Shoulder",
-        exercises: [
-          {
-            id: "tue-sh-press",
-            name: "Overhead Press",
-            detail: "Seated or standing — compound start",
-            sets: 4,
-            reps: "8–10",
-            rest: "90s",
-            supersetGroup: null
-          },
-          {
-            id: "tue-sh-lateral",
-            name: "Lateral Raise",
-            detail: "Dumbbell side raise",
-            sets: 3,
-            reps: "12–15",
-            rest: "30–45s into rear delt",
-            supersetGroup: "tue-ss-raises"
-          },
-          {
-            id: "tue-sh-rear",
-            name: "Rear Delt Fly",
-            detail: "Bent-over or machine reverse fly",
-            sets: 3,
-            reps: "12–15",
-            rest: "60s after pair",
-            supersetGroup: "tue-ss-raises"
-          },
-          {
-            id: "tue-sh-shrug",
-            name: "Shrugs / Upright Row",
-            detail: "Trap finish",
-            sets: 3,
-            reps: "10–12",
-            rest: "60s",
-            supersetGroup: null
-          }
-        ]
-      },
-      {
-        id: "tue-legs",
-        muscle: "Legs",
-        exercises: [
-          {
-            id: "tue-leg-squat",
-            name: "Squat / Leg Press",
-            detail: "Main lower compound",
-            sets: 4,
-            reps: "8–10",
-            rest: "90–120s",
-            supersetGroup: null
-          },
-          {
-            id: "tue-leg-rdl",
-            name: "RDL / Hamstring Curl",
-            detail: "Hinge or lying curl",
-            sets: 3,
-            reps: "10–12",
-            rest: "45s into lunges",
-            supersetGroup: "tue-ss-ham-lunge"
-          },
-          {
-            id: "tue-leg-lunge",
-            name: "Walking Lunges",
-            detail: "Dumbbell or bodyweight",
-            sets: 3,
-            reps: "10/leg",
-            rest: "60–90s after pair",
-            supersetGroup: "tue-ss-ham-lunge"
-          },
-          {
-            id: "tue-leg-calf",
-            name: "Calf Raise",
-            detail: "Standing or seated",
-            sets: 3,
-            reps: "12–15",
-            rest: "45s",
-            supersetGroup: null
-          }
-        ]
-      }
-    ]
-  },
-  {
-    id: "wednesday",
-    short: "Wed",
-    label: "Wednesday",
-    focus: "Rest / Mobility",
-    note: "Recovery day — walk, stretch, or optional light core.",
-    blocks: []
-  },
-  {
-    id: "thursday",
-    short: "Thu",
-    label: "Thursday",
-    focus: "Lat · Biceps",
-    note: "Pull day. Mark supersets, log sets as you go.",
-    blocks: [
-      {
-        id: "thu-lat",
+        id: "tue-lat",
         muscle: "Lat",
         exercises: [
           {
-            id: "thu-lat-front-row",
+            id: "tue-lat-front-row",
             name: "Rowing — Front",
             detail: "Chest-supported / front-facing row",
             sets: 3,
             reps: "10–12",
             rest: "45s between sides",
-            supersetGroup: "thu-ss-rowing"
+            supersetGroup: "tue-ss-rowing"
           },
           {
-            id: "thu-lat-back-row",
+            id: "tue-lat-back-row",
             name: "Rowing — Back",
             detail: "Rear / back-facing row",
             sets: 3,
             reps: "10–12",
             rest: "60–90s after pair",
-            supersetGroup: "thu-ss-rowing"
+            supersetGroup: "tue-ss-rowing"
           },
           {
-            id: "thu-lat-pulldown",
+            id: "tue-lat-pulldown",
             name: "Straight Bar Pulldown",
             detail: "Lat pulldown, straight bar",
             sets: 3,
             reps: "10–12",
             rest: "45s into seated row",
-            supersetGroup: "thu-ss-pulldown-row"
+            supersetGroup: "tue-ss-pulldown-row"
           },
           {
-            id: "thu-lat-seated-row",
+            id: "tue-lat-seated-row",
             name: "Seated Rowing",
             detail: "Cable or machine seated row",
             sets: 3,
             reps: "10–12",
             rest: "60–90s after pair",
-            supersetGroup: "thu-ss-pulldown-row"
+            supersetGroup: "tue-ss-pulldown-row"
           },
           {
-            id: "thu-lat-vbar",
+            id: "tue-lat-vbar",
             name: "V-Bar Rowing",
             detail: "Close-grip V-bar row",
             sets: 3,
@@ -244,29 +143,29 @@ const WEEK = [
         ]
       },
       {
-        id: "thu-biceps",
+        id: "tue-biceps",
         muscle: "Biceps",
         exercises: [
           {
-            id: "thu-bi-bent-rod",
+            id: "tue-bi-bent-rod",
             name: "Bent Rod Curl",
             detail: "EZ / bent bar curl",
             sets: 3,
             reps: "10–12",
             rest: "45s into spider",
-            supersetGroup: "thu-ss-bent-rod"
+            supersetGroup: "tue-ss-bent-rod"
           },
           {
-            id: "thu-bi-spider",
+            id: "tue-bi-spider",
             name: "Spider Curl",
             detail: "Chest on incline, arms hanging",
             sets: 3,
             reps: "10–12",
             rest: "60s after pair",
-            supersetGroup: "thu-ss-bent-rod"
+            supersetGroup: "tue-ss-bent-rod"
           },
           {
-            id: "thu-bi-preacher",
+            id: "tue-bi-preacher",
             name: "Preacher Curl — Hammer Rod",
             detail: "Preacher bench with hammer / neutral grip",
             sets: 3,
@@ -275,7 +174,7 @@ const WEEK = [
             supersetGroup: null
           },
           {
-            id: "thu-bi-reverse",
+            id: "tue-bi-reverse",
             name: "Reverse Curl",
             detail: "Overhand / reverse grip curl",
             sets: 3,
@@ -288,18 +187,111 @@ const WEEK = [
     ]
   },
   {
-    id: "friday",
-    short: "Fri",
-    label: "Friday",
-    focus: "Chest · Triceps",
+    id: "wednesday",
+    short: "Wed",
+    label: "Wednesday",
+    focus: "Shoulder · Leg",
+    note: "Delts then lower body. Keep supersets honest.",
+    blocks: [
+      {
+        id: "wed-shoulder",
+        muscle: "Shoulder",
+        exercises: [
+          {
+            id: "wed-sh-press",
+            name: "Overhead Press",
+            detail: "Seated or standing — compound start",
+            sets: 4,
+            reps: "8–10",
+            rest: "90s",
+            supersetGroup: null
+          },
+          {
+            id: "wed-sh-lateral",
+            name: "Lateral Raise",
+            detail: "Dumbbell side raise",
+            sets: 3,
+            reps: "12–15",
+            rest: "30–45s into rear delt",
+            supersetGroup: "wed-ss-raises"
+          },
+          {
+            id: "wed-sh-rear",
+            name: "Rear Delt Fly",
+            detail: "Bent-over or machine reverse fly",
+            sets: 3,
+            reps: "12–15",
+            rest: "60s after pair",
+            supersetGroup: "wed-ss-raises"
+          },
+          {
+            id: "wed-sh-shrug",
+            name: "Shrugs / Upright Row",
+            detail: "Trap finish",
+            sets: 3,
+            reps: "10–12",
+            rest: "60s",
+            supersetGroup: null
+          }
+        ]
+      },
+      {
+        id: "wed-legs",
+        muscle: "Legs",
+        exercises: [
+          {
+            id: "wed-leg-squat",
+            name: "Squat / Leg Press",
+            detail: "Main lower compound",
+            sets: 4,
+            reps: "8–10",
+            rest: "90–120s",
+            supersetGroup: null
+          },
+          {
+            id: "wed-leg-rdl",
+            name: "RDL / Hamstring Curl",
+            detail: "Hinge or lying curl",
+            sets: 3,
+            reps: "10–12",
+            rest: "45s into lunges",
+            supersetGroup: "wed-ss-ham-lunge"
+          },
+          {
+            id: "wed-leg-lunge",
+            name: "Walking Lunges",
+            detail: "Dumbbell or bodyweight",
+            sets: 3,
+            reps: "10/leg",
+            rest: "60–90s after pair",
+            supersetGroup: "wed-ss-ham-lunge"
+          },
+          {
+            id: "wed-leg-calf",
+            name: "Calf Raise",
+            detail: "Standing or seated",
+            sets: 3,
+            reps: "12–15",
+            rest: "45s",
+            supersetGroup: null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    id: "thursday",
+    short: "Thu",
+    label: "Thursday",
+    focus: "Chest · Tri",
     note: "Second push — same split, tweak loads as needed.",
     blocks: [
       {
-        id: "fri-chest",
+        id: "thu-chest",
         muscle: "Chest",
         exercises: [
           {
-            id: "fri-chest-flat",
+            id: "thu-chest-flat",
             name: "Flat Press",
             detail: "Barbell or machine",
             sets: 3,
@@ -308,49 +300,49 @@ const WEEK = [
             supersetGroup: null
           },
           {
-            id: "fri-chest-decline",
+            id: "thu-chest-decline",
             name: "Decline / Machine Press",
             detail: "Lower chest focus",
             sets: 3,
             reps: "10–12",
             rest: "45s into crossover",
-            supersetGroup: "fri-ss-chest"
+            supersetGroup: "thu-ss-chest"
           },
           {
-            id: "fri-chest-cross",
+            id: "thu-chest-cross",
             name: "Cable Crossover",
             detail: "High-to-low or mid",
             sets: 3,
             reps: "12–15",
             rest: "60–90s after pair",
-            supersetGroup: "fri-ss-chest"
+            supersetGroup: "thu-ss-chest"
           }
         ]
       },
       {
-        id: "fri-tri",
+        id: "thu-tri",
         muscle: "Triceps",
         exercises: [
           {
-            id: "fri-tri-skull",
+            id: "thu-tri-skull",
             name: "Skull Crushers",
             detail: "EZ bar or dumbbells",
             sets: 3,
             reps: "10–12",
             rest: "45s into pushdown",
-            supersetGroup: "fri-ss-tri"
+            supersetGroup: "thu-ss-tri"
           },
           {
-            id: "fri-tri-pushdown",
+            id: "thu-tri-pushdown",
             name: "Straight Bar Pushdown",
             detail: "Cable press-down",
             sets: 3,
             reps: "10–12",
             rest: "60s after pair",
-            supersetGroup: "fri-ss-tri"
+            supersetGroup: "thu-ss-tri"
           },
           {
-            id: "fri-tri-close",
+            id: "thu-tri-close",
             name: "Close-Grip Push-up",
             detail: "Finisher",
             sets: 2,
@@ -363,10 +355,112 @@ const WEEK = [
     ]
   },
   {
+    id: "friday",
+    short: "Fri",
+    label: "Friday",
+    focus: "Lat · Bi",
+    note: "Second pull — same split, tweak loads as needed.",
+    blocks: [
+      {
+        id: "fri-lat",
+        muscle: "Lat",
+        exercises: [
+          {
+            id: "fri-lat-front-row",
+            name: "Rowing — Front",
+            detail: "Chest-supported / front-facing row",
+            sets: 3,
+            reps: "10–12",
+            rest: "45s between sides",
+            supersetGroup: "fri-ss-rowing"
+          },
+          {
+            id: "fri-lat-back-row",
+            name: "Rowing — Back",
+            detail: "Rear / back-facing row",
+            sets: 3,
+            reps: "10–12",
+            rest: "60–90s after pair",
+            supersetGroup: "fri-ss-rowing"
+          },
+          {
+            id: "fri-lat-pulldown",
+            name: "Straight Bar Pulldown",
+            detail: "Lat pulldown, straight bar",
+            sets: 3,
+            reps: "10–12",
+            rest: "45s into seated row",
+            supersetGroup: "fri-ss-pulldown-row"
+          },
+          {
+            id: "fri-lat-seated-row",
+            name: "Seated Rowing",
+            detail: "Cable or machine seated row",
+            sets: 3,
+            reps: "10–12",
+            rest: "60–90s after pair",
+            supersetGroup: "fri-ss-pulldown-row"
+          },
+          {
+            id: "fri-lat-vbar",
+            name: "V-Bar Rowing",
+            detail: "Close-grip V-bar row",
+            sets: 3,
+            reps: "10–12",
+            rest: "60–90s",
+            supersetGroup: null
+          }
+        ]
+      },
+      {
+        id: "fri-biceps",
+        muscle: "Biceps",
+        exercises: [
+          {
+            id: "fri-bi-bent-rod",
+            name: "Bent Rod Curl",
+            detail: "EZ / bent bar curl",
+            sets: 3,
+            reps: "10–12",
+            rest: "45s into spider",
+            supersetGroup: "fri-ss-bent-rod"
+          },
+          {
+            id: "fri-bi-spider",
+            name: "Spider Curl",
+            detail: "Chest on incline, arms hanging",
+            sets: 3,
+            reps: "10–12",
+            rest: "60s after pair",
+            supersetGroup: "fri-ss-bent-rod"
+          },
+          {
+            id: "fri-bi-preacher",
+            name: "Preacher Curl — Hammer Rod",
+            detail: "Preacher bench with hammer / neutral grip",
+            sets: 3,
+            reps: "10–12",
+            rest: "45–60s",
+            supersetGroup: null
+          },
+          {
+            id: "fri-bi-reverse",
+            name: "Reverse Curl",
+            detail: "Overhand / reverse grip curl",
+            sets: 3,
+            reps: "10–12",
+            rest: "45–60s",
+            supersetGroup: null
+          }
+        ]
+      }
+    ]
+  },
+  {
     id: "saturday",
     short: "Sat",
     label: "Saturday",
-    focus: "Shoulder · Legs",
+    focus: "Shoulder · Leg",
     note: "Second shoulder/leg day — keep form when fatigued.",
     blocks: [
       {
@@ -459,13 +553,16 @@ const WEEK = [
 const SUPERSET_LABELS = {
   "mon-ss-incline-fly": "Incline press + Fly",
   "mon-ss-tri": "Pushdown + Overhead",
-  "tue-ss-raises": "Lateral + Rear delt",
-  "tue-ss-ham-lunge": "RDL/curl + Lunges",
-  "thu-ss-rowing": "Front + Back rowing",
-  "thu-ss-pulldown-row": "Pulldown + Seated row",
-  "thu-ss-bent-rod": "Bent rod + Spider curl",
-  "fri-ss-chest": "Decline press + Crossover",
-  "fri-ss-tri": "Skull crushers + Pushdown",
+  "tue-ss-rowing": "Front + Back rowing",
+  "tue-ss-pulldown-row": "Pulldown + Seated row",
+  "tue-ss-bent-rod": "Bent rod + Spider curl",
+  "wed-ss-raises": "Lateral + Rear delt",
+  "wed-ss-ham-lunge": "RDL/curl + Lunges",
+  "thu-ss-chest": "Decline press + Crossover",
+  "thu-ss-tri": "Skull crushers + Pushdown",
+  "fri-ss-rowing": "Front + Back rowing",
+  "fri-ss-pulldown-row": "Pulldown + Seated row",
+  "fri-ss-bent-rod": "Bent rod + Spider curl",
   "sat-ss-raises": "Front + Lateral raise",
   "sat-ss-quad-ham": "Leg ext + Leg curl"
 };

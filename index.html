@@ -3,18 +3,19 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#1a1814" />
+    <meta name="theme-color" content="#0a0b0d" />
+    <meta name="color-scheme" content="dark" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="description" content="Mobile gym workout sheet — days, supersets, set checks." />
+    <meta name="description" content="Mobile gym workout sheet — mark lifts done." />
     <title>Gym Sheet</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Mono:wght@500;600&family=Manrope:wght@500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="assets/css/sheet.css?v=m2" />
+    <link rel="stylesheet" href="assets/css/sheet.css?v=min3" />
   </head>
   <body>
     <a class="skip-link" href="#sheet">Skip to workout</a>
@@ -22,41 +23,27 @@
     <div class="app">
       <header class="chrome">
         <div class="chrome-top">
-          <div class="brand">
-            <p class="brand-kicker">Gym floor</p>
-            <p class="brand-name">Workout Sheet</p>
-          </div>
-          <div class="chrome-status">
-            <span class="brand-day" id="brandDay">Thu</span>
-            <span class="chrome-pct" id="progressPct">0%</span>
-          </div>
+          <h1 class="brand-name">Gym Sheet</h1>
+          <p class="chrome-count" id="progressLabel" aria-live="polite">0/0</p>
         </div>
-
         <nav class="day-nav" id="dayNav" aria-label="Workout days"></nav>
-
-        <div class="progress-card" aria-live="polite">
-          <div class="progress-meta">
-            <span id="progressLabel">No sets</span>
-            <span id="progressFocus">—</span>
-          </div>
-          <div
-            class="progress-bar"
-            role="progressbar"
-            aria-valuemin="0"
-            aria-valuemax="100"
-            aria-valuenow="0"
-            aria-label="Sets completed today"
-          >
-            <div class="progress-fill" id="progressFill"></div>
-          </div>
+        <div
+          class="progress-bar"
+          role="progressbar"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow="0"
+          aria-label="Exercises completed today"
+        >
+          <div class="progress-fill" id="progressFill"></div>
         </div>
       </header>
 
       <main class="sheet" id="sheet"></main>
 
       <footer class="site-footer">
-        <span>Checks stay on this phone</span>
-        <span>AaDhi</span>
+        <span>Saved on this phone</span>
+        <button type="button" class="text-button" id="resetDay">Reset</button>
       </footer>
     </div>
 
@@ -76,7 +63,7 @@
       <button type="button" class="action-sheet-cancel" id="ssSheetCancel">Cancel</button>
     </div>
 
-    <script src="assets/js/workouts.js?v=m2"></script>
-    <script src="assets/js/app.js?v=m2"></script>
+    <script src="assets/js/workouts.js?v=min3"></script>
+    <script src="assets/js/app.js?v=min3"></script>
   </body>
 </html>
