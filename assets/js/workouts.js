@@ -4,6 +4,8 @@ const WEEK = [
     id: "monday",
     short: "Mon",
     label: "Monday",
+    letter: "M",
+    phase: "Push day",
     focus: "Chest & Triceps",
     note: "Push day. Chest first, finish with triceps.",
     blocks: [
@@ -88,6 +90,8 @@ const WEEK = [
     id: "tuesday",
     short: "Tue",
     label: "Tuesday",
+    letter: "T",
+    phase: "Pull day",
     focus: "Lat & Biceps",
     note: "Pull day. Lats first, finish with biceps.",
     blocks: [
@@ -190,6 +194,8 @@ const WEEK = [
     id: "wednesday",
     short: "Wed",
     label: "Wednesday",
+    letter: "W",
+    phase: "Legs day",
     focus: "Shoulders & Legs",
     note: "Delts then lower body. Keep supersets honest.",
     blocks: [
@@ -283,6 +289,8 @@ const WEEK = [
     id: "thursday",
     short: "Thu",
     label: "Thursday",
+    letter: "T",
+    phase: "Push day",
     focus: "Chest & Triceps",
     note: "Second push — same split, tweak loads as needed.",
     blocks: [
@@ -358,6 +366,8 @@ const WEEK = [
     id: "friday",
     short: "Fri",
     label: "Friday",
+    letter: "F",
+    phase: "Pull day",
     focus: "Lat & Biceps",
     note: "Second pull — same split, tweak loads as needed.",
     blocks: [
@@ -460,6 +470,8 @@ const WEEK = [
     id: "saturday",
     short: "Sat",
     label: "Saturday",
+    letter: "S",
+    phase: "Legs day",
     focus: "Shoulders & Legs",
     note: "Second shoulder/leg day — keep form when fatigued.",
     blocks: [
@@ -544,6 +556,8 @@ const WEEK = [
     id: "sunday",
     short: "Sun",
     label: "Sunday",
+    letter: "S",
+    phase: "Rest day",
     focus: "Rest",
     note: "Full rest — or easy walk only.",
     blocks: []

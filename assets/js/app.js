@@ -3,12 +3,13 @@
   const LEGACY_KEY = "gym-workout-sheet-v1";
   const $ = (sel, root = document) => root.querySelector(sel);
   const DAY_IDS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+  const AUTO_COLLAPSE_KEY = "gym-sheet-auto-collapse";
 
   let storageOk = true;
   let ssOpener = null;
   let focusTrapHandler = null;
   let toastTimer = null;
-  let toastUndoId = null;
+  let toastUndo = null;
 
   function weekKey(date = new Date()) {
     const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
@@ -18,6 +19,37 @@
     const m = String(d.getMonth() + 1).padStart(2, "0");
     const day = String(d.getDate()).padStart(2, "0");
     return `${y}-${m}-${day}`;
+  }
+
+  function dayPhase(day) {
+    return day.phase || "Workout";
+  }
+
+  function autoCollapseEnabled() {
+    try {
+      const saved = localStorage.getItem(AUTO_COLLAPSE_KEY);
+      if (saved === null) return true;
+      return saved === "1";
+    } catch {
+      return true;
+    }
+  }
+
+  function setAutoCollapseEnabled(on) {
+    try {
+      localStorage.setItem(AUTO_COLLAPSE_KEY, on ? "1" : "0");
+    } catch {
+      /* ignore */
+    }
+    syncAutoCollapseButton();
+  }
+
+  function syncAutoCollapseButton() {
+    const btn = $("#autoCollapseToggle");
+    if (!btn) return;
+    const on = autoCollapseEnabled();
+    btn.textContent = on ? "Auto-collapse: On" : "Auto-collapse: Off";
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
   }
 
   function readRaw(key) {
@@ -117,6 +149,16 @@
     return { total, done, complete: total > 0 && done === total };
   }
 
+  function ssProgress(members) {
+    const total = members.length;
+    const done = members.filter(isExerciseDone).length;
+    return { total, done, complete: total > 0 && done === total };
+  }
+
+  function groupMembersInBlock(block, groupId) {
+    return block.exercises.filter((ex) => effectiveGroup(ex) === groupId);
+  }
+
   function findBlockForExercise(day, exerciseId) {
     return day.blocks.find((block) => block.exercises.some((ex) => ex.id === exerciseId)) || null;
   }
@@ -202,8 +244,10 @@
       .replace(/(\d+)\s*s\b/gi, "$1 sec");
   }
 
-  function repsLine(ex, inSuperset) {
-    if (inSuperset) {
+  function repsLine(ex, options = {}) {
+    const inSuperset = Boolean(options.inSuperset);
+    const mixedSets = Boolean(options.mixedSets);
+    if (inSuperset && !mixedSets) {
       if (!ex.reps) return ex.sets ? `${ex.sets} sets` : "";
       return /amrap/i.test(ex.reps) ? ex.reps : `${ex.reps} reps`;
     }
@@ -217,6 +261,32 @@
     return "";
   }
 
+  function leaveSuperset(exercise) {
+    state.ssOverrides[exercise.id] = false;
+  }
+
+  function cleanupOrphanSupersets(day) {
+    let changed = false;
+    const groups = collectGroups(day);
+    groups.forEach((meta) => {
+      if (meta.members.length >= 2) return;
+      meta.members.forEach((member) => {
+        leaveSuperset(member);
+        changed = true;
+      });
+    });
+    if (changed) writeState(state);
+    return changed;
+  }
+
+  function applySupersetChange(mutate) {
+    mutate();
+    writeState(state);
+    cleanupOrphanSupersets(dayById(state.activeDay));
+    closeSsSheet();
+    render();
+  }
+
   function getFocusable(root) {
     return [...root.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter(
       (el) => !el.hasAttribute("disabled") && el.getAttribute("aria-hidden") !== "true"
@@ -226,22 +296,43 @@
   function hideToast() {
     const toast = $("#toast");
     if (toast) toast.hidden = true;
-    toastUndoId = null;
+    toastUndo = null;
     if (toastTimer) {
       clearTimeout(toastTimer);
       toastTimer = null;
     }
   }
 
-  function showCompletedToast(exercise) {
+  function showCompletedToast(exercise, day, block, groupId) {
     const toast = $("#toast");
     const msg = $("#toastMsg");
     if (!toast || !msg) return;
-    toastUndoId = exercise.id;
+    toastUndo = {
+      exerciseId: exercise.id,
+      dayId: day.id,
+      weekKey: ensureWeek(),
+      blockId: block ? block.id : null,
+      groupId: groupId || null
+    };
     msg.textContent = "Exercise completed";
     toast.hidden = false;
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(hideToast, 4200);
+  }
+
+  function undoFromToast() {
+    if (!toastUndo) return;
+    const { exerciseId, dayId, weekKey, blockId, groupId } = toastUndo;
+    const week = state.weeks[weekKey];
+    if (week?.done) delete week.done[exerciseId];
+    if (week?.collapsed) {
+      if (blockId) delete week.collapsed[blockId];
+      if (groupId) delete week.collapsed[groupId];
+    }
+    if (state.activeDay !== dayId) state.activeDay = dayId;
+    writeState(state);
+    hideToast();
+    render();
   }
 
   function closeSsSheet() {
@@ -279,16 +370,13 @@
       off.className = "action-choice";
       off.textContent = options.ungroupLabel || "Leave this superset";
       off.addEventListener("click", () => {
-        if (options.dissolveGroup) {
-          groups.get(current)?.members.forEach((member) => {
-            state.ssOverrides[member.id] = false;
-          });
-        } else {
-          state.ssOverrides[exercise.id] = false;
-        }
-        writeState(state);
-        closeSsSheet();
-        render();
+        applySupersetChange(() => {
+          if (options.dissolveGroup) {
+            groups.get(current)?.members.forEach((member) => leaveSuperset(member));
+          } else {
+            leaveSuperset(exercise);
+          }
+        });
       });
       actions.append(off);
     }
@@ -302,11 +390,10 @@
       btn.className = "action-choice";
       btn.textContent = `Join Superset ${meta.letter}`;
       btn.addEventListener("click", () => {
-        if (id === exercise.supersetGroup) delete state.ssOverrides[exercise.id];
-        else state.ssOverrides[exercise.id] = id;
-        writeState(state);
-        closeSsSheet();
-        render();
+        applySupersetChange(() => {
+          if (id === exercise.supersetGroup) delete state.ssOverrides[exercise.id];
+          else state.ssOverrides[exercise.id] = id;
+        });
       });
       actions.append(btn);
     });
@@ -326,20 +413,23 @@
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "action-choice";
-        btn.textContent = partner.name;
+        const setHint =
+          partner.sets && exercise.sets && partner.sets !== exercise.sets
+            ? ` · ${partner.sets} sets`
+            : "";
+        btn.textContent = `${partner.name}${setHint}`;
         btn.addEventListener("click", () => {
-          let groupId = effectiveGroup(partner);
-          if (!groupId) {
-            groupId = `ss-custom-${[exercise.id, partner.id].sort().join("-")}`;
-            state.ssLabels[groupId] = `${exercise.name} + ${partner.name}`;
-            if (groupId === partner.supersetGroup) delete state.ssOverrides[partner.id];
-            else state.ssOverrides[partner.id] = groupId;
-          }
-          if (groupId === exercise.supersetGroup) delete state.ssOverrides[exercise.id];
-          else state.ssOverrides[exercise.id] = groupId;
-          writeState(state);
-          closeSsSheet();
-          render();
+          applySupersetChange(() => {
+            let groupId = effectiveGroup(partner);
+            if (!groupId) {
+              groupId = `ss-custom-${[exercise.id, partner.id].sort().join("-")}`;
+              state.ssLabels[groupId] = `${exercise.name} + ${partner.name}`;
+              if (groupId === partner.supersetGroup) delete state.ssOverrides[partner.id];
+              else state.ssOverrides[partner.id] = groupId;
+            }
+            if (groupId === exercise.supersetGroup) delete state.ssOverrides[exercise.id];
+            else state.ssOverrides[exercise.id] = groupId;
+          });
         });
         actions.append(btn);
       });
@@ -351,10 +441,9 @@
       restore.className = "action-choice";
       restore.textContent = `Restore plan · Superset`;
       restore.addEventListener("click", () => {
-        delete state.ssOverrides[exercise.id];
-        writeState(state);
-        closeSsSheet();
-        render();
+        applySupersetChange(() => {
+          delete state.ssOverrides[exercise.id];
+        });
       });
       actions.append(restore);
     }
@@ -429,24 +518,20 @@
       if (d.id === today) classes.push("is-today");
       btn.className = classes.join(" ");
       btn.setAttribute("aria-pressed", d.id === day.id ? "true" : "false");
+      btn.setAttribute("aria-label", d.label);
       if (d.id === today) btn.setAttribute("aria-current", "date");
-      btn.innerHTML = `<span class="day-tab-label">${d.short}</span>${
-        d.id === today ? `<span class="day-tab-today">Today</span>` : ""
-      }`;
+      const letter = d.letter || d.short.charAt(0);
+      btn.innerHTML = `
+        <span class="day-tab-label">${letter}</span>
+        <span class="day-tab-dot" aria-hidden="true"></span>
+      `;
       btn.addEventListener("click", () => {
+        hideToast();
         state.activeDay = d.id;
         writeState(state);
         render();
-        requestAnimationFrame(() => {
-          btn.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
-        });
       });
       nav.append(btn);
-      if (d.id === day.id) {
-        requestAnimationFrame(() => {
-          btn.scrollIntoView({ inline: "center", block: "nearest", behavior: "auto" });
-        });
-      }
     });
   }
 
@@ -480,9 +565,11 @@
 
   function renderExercise(ex, groups, slotLabel, options = {}) {
     const inSuperset = Boolean(options.inSuperset);
+    const mixedSets = Boolean(options.mixedSets);
+    const compact = Boolean(options.compact);
     const done = isExerciseDone(ex);
     const article = document.createElement("article");
-    article.className = `exercise${done ? " is-done" : ""}`;
+    article.className = `exercise${done ? " is-done" : ""}${compact ? " is-compact" : ""}`;
     article.dataset.exerciseId = ex.id;
 
     const main = document.createElement("div");
@@ -493,7 +580,7 @@
 
     const titleRow = document.createElement("div");
     titleRow.className = "exercise-title-row";
-    if (slotLabel) {
+    if (slotLabel && !compact) {
       const slot = document.createElement("span");
       slot.className = "exercise-slot";
       slot.textContent = slotLabel;
@@ -502,9 +589,16 @@
 
     const nameBtn = document.createElement("button");
     nameBtn.type = "button";
-    nameBtn.className = "exercise-name";
-    nameBtn.textContent = ex.name;
-    if (ex.detail) {
+    nameBtn.className = `exercise-name${ex.detail && !compact ? " has-detail" : ""}`;
+    const nameLabel = document.createElement("span");
+    nameLabel.className = "exercise-name-text";
+    nameLabel.textContent = ex.name;
+    nameBtn.append(nameLabel);
+    if (ex.detail && !compact) {
+      const tip = document.createElement("span");
+      tip.className = "technique-chevron";
+      tip.setAttribute("aria-hidden", "true");
+      nameBtn.append(tip);
       nameBtn.setAttribute("aria-expanded", "false");
       nameBtn.setAttribute("aria-controls", `${ex.id}-detail`);
       nameBtn.title = "Show technique note";
@@ -516,41 +610,47 @@
     titleRow.append(nameBtn);
     copy.append(titleRow);
 
-    const prescription = document.createElement("p");
-    prescription.className = "exercise-prescription";
-    prescription.textContent = repsLine(ex, inSuperset);
-    if (prescription.textContent) copy.append(prescription);
+    if (!compact) {
+      const prescription = document.createElement("p");
+      prescription.className = "exercise-prescription";
+      prescription.textContent = repsLine(ex, { inSuperset, mixedSets });
+      if (prescription.textContent) copy.append(prescription);
 
-    const showOwnRest = ex.rest && (!inSuperset || !isSharedRest(ex.rest));
-    if (showOwnRest) {
-      const rest = document.createElement("p");
-      rest.className = "exercise-rest";
-      rest.textContent = `Rest ${formatRest(ex.rest)}`;
-      copy.append(rest);
-    }
+      const showOwnRest = ex.rest && (!inSuperset || !isSharedRest(ex.rest));
+      if (showOwnRest) {
+        const rest = document.createElement("p");
+        rest.className = "exercise-rest";
+        rest.textContent = `Rest ${formatRest(ex.rest)}`;
+        copy.append(rest);
+      }
 
-    if (ex.detail) {
-      const detail = document.createElement("p");
-      detail.className = "exercise-detail";
-      detail.id = `${ex.id}-detail`;
-      detail.hidden = true;
-      detail.textContent = ex.detail;
-      nameBtn.addEventListener("click", () => {
-        const open = detail.hidden;
-        detail.hidden = !open;
-        nameBtn.setAttribute("aria-expanded", open ? "true" : "false");
-      });
-      copy.append(detail);
-    }
+      if (ex.detail) {
+        const detail = document.createElement("div");
+        detail.className = "exercise-detail";
+        detail.id = `${ex.id}-detail`;
+        detail.hidden = true;
+        detail.innerHTML = `<span class="exercise-detail-label">Technique</span>`;
+        const detailText = document.createElement("span");
+        detailText.textContent = ex.detail;
+        detail.append(detailText);
+        nameBtn.addEventListener("click", () => {
+          const open = detail.hidden;
+          detail.hidden = !open;
+          nameBtn.setAttribute("aria-expanded", open ? "true" : "false");
+          nameBtn.classList.toggle("is-open", open);
+        });
+        copy.append(detail);
+      }
 
-    if (!inSuperset) {
-      const menu = document.createElement("button");
-      menu.type = "button";
-      menu.className = "row-menu";
-      menu.setAttribute("aria-label", `Superset options for ${ex.name}`);
-      menu.textContent = "···";
-      menu.addEventListener("click", () => openSsSheet(ex, menu));
-      titleRow.append(menu);
+      if (!inSuperset) {
+        const menu = document.createElement("button");
+        menu.type = "button";
+        menu.className = "row-menu";
+        menu.setAttribute("aria-label", `Superset options for ${ex.name}`);
+        menu.textContent = "···";
+        menu.addEventListener("click", () => openSsSheet(ex, menu));
+        titleRow.append(menu);
+      }
     }
 
     const checkBtn = document.createElement("button");
@@ -564,34 +664,62 @@
       setExerciseDone(ex, next);
       const day = dayById(state.activeDay);
       const block = findBlockForExercise(day, ex.id);
+      const groupId = effectiveGroup(ex);
+      let needsRender = false;
+
+      if (groupId && block) {
+        const members = groupMembersInBlock(block, groupId);
+        const { complete: ssDone } = ssProgress(members);
+        if (ssDone && autoCollapseEnabled() && !dayProgress(day).complete && !isBlockCollapsed(groupId)) {
+          setBlockCollapsed(groupId, true);
+          needsRender = true;
+        } else if (!ssDone && isBlockCollapsed(groupId)) {
+          setBlockCollapsed(groupId, false);
+          needsRender = true;
+        }
+      }
+
       if (block) {
         const { complete } = blockProgress(block);
-        if (complete !== isBlockCollapsed(block.id)) {
-          setBlockCollapsed(block.id, complete);
-          if (next) showCompletedToast(ex);
-          else if (toastUndoId === ex.id) hideToast();
-          render();
-          return;
+        const dayDone = dayProgress(day).complete;
+        if (complete && autoCollapseEnabled() && !dayDone && !isBlockCollapsed(block.id)) {
+          setBlockCollapsed(block.id, true);
+          needsRender = true;
+        } else if (!complete && isBlockCollapsed(block.id)) {
+          setBlockCollapsed(block.id, false);
+          needsRender = true;
+        } else if (complete || compact || dayDone) {
+          needsRender = true;
+        } else if (!needsRender) {
+          updateBlockChrome(block);
         }
-        updateBlockChrome(block);
+      }
+      if (next) showCompletedToast(ex, day, block, groupId);
+      else if (toastUndo?.exerciseId === ex.id) hideToast();
+      if (needsRender) {
+        render();
+        return;
       }
       syncRow(article, ex, checkBtn);
       updateProgress(day);
-      if (next) showCompletedToast(ex);
-      else if (toastUndoId === ex.id) hideToast();
     });
 
-    main.append(copy, checkBtn);
+    if (compact) main.append(checkBtn, copy);
+    else main.append(copy, checkBtn);
     article.append(main);
     return article;
   }
 
   function renderSupersetGroup(members, groups, groupId) {
     const meta = groups.get(groupId);
+    const { done, total, complete } = ssProgress(members);
+    const collapsed = complete && isBlockCollapsed(groupId);
     const wrap = document.createElement("div");
-    wrap.className = "superset-group";
+    wrap.className = `superset-group${collapsed ? " is-collapsed" : ""}${complete ? " is-complete" : ""}`;
+    wrap.dataset.groupId = groupId;
 
-    const rounds = members[0]?.sets || 3;
+    const setCounts = [...new Set(members.map((ex) => ex.sets).filter(Boolean))];
+    const mixedSets = setCounts.length > 1;
     const sharedRest =
       members.map((ex) => ex.rest).find((r) => isSharedRest(r)) ||
       members.map((ex) => ex.rest).find((r) => /after/i.test(r || "")) ||
@@ -600,13 +728,39 @@
     const head = document.createElement("div");
     head.className = "superset-group-head";
 
-    const title = document.createElement("p");
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "superset-group-toggle";
+    toggle.setAttribute("aria-expanded", collapsed ? "false" : "true");
+    toggle.setAttribute(
+      "aria-label",
+      `${collapsed ? "Expand" : "Collapse"} Superset ${meta.letter}, ${done} of ${total} done`
+    );
+    toggle.disabled = !complete;
+
+    const title = document.createElement("span");
     title.className = "superset-group-title";
     title.textContent = `Superset ${meta.letter}`;
 
-    const roundsEl = document.createElement("p");
+    const roundsEl = document.createElement("span");
     roundsEl.className = "superset-group-rounds";
-    roundsEl.textContent = `${rounds} rounds`;
+    roundsEl.textContent = complete
+      ? `${done}/${total}`
+      : mixedSets
+        ? "Mixed sets"
+        : `${setCounts[0] || 3} rounds`;
+
+    const chevron = document.createElement("span");
+    chevron.className = "superset-chevron";
+    chevron.setAttribute("aria-hidden", "true");
+
+    toggle.append(title, roundsEl, chevron);
+    if (complete) {
+      toggle.addEventListener("click", () => {
+        setBlockCollapsed(groupId, !isBlockCollapsed(groupId));
+        render();
+      });
+    }
 
     const menu = document.createElement("button");
     menu.type = "button";
@@ -622,41 +776,34 @@
       });
     });
 
-    head.append(title, roundsEl, menu);
+    head.append(toggle, menu);
     wrap.append(head);
 
+    const body = document.createElement("div");
+    body.className = "superset-body";
+    if (collapsed) body.hidden = true;
+
     members.forEach((ex, i) => {
-      wrap.append(renderExercise(ex, groups, `${meta.letter}${i + 1}`, { inSuperset: true }));
+      body.append(
+        renderExercise(ex, groups, `${meta.letter}${i + 1}`, { inSuperset: true, mixedSets })
+      );
     });
 
     if (sharedRest) {
       const rest = document.createElement("p");
       rest.className = "superset-group-rest";
-      rest.textContent = `Rest ${formatRest(sharedRest, { stripAfter: true })} after both`;
-      wrap.append(rest);
+      const afterLabel = members.length > 2 ? "after the round" : "after both";
+      rest.innerHTML = `
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path fill="currentColor" d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 18a8 8 0 1 1 8-8 8 8 0 0 1-8 8zm.75-12.5h-1.5v5.25l4.25 2.55.75-1.23-3.5-2.07z"/>
+        </svg>
+        <span>Rest ${formatRest(sharedRest, { stripAfter: true })} ${afterLabel}</span>
+      `;
+      body.append(rest);
     }
 
+    wrap.append(body);
     return wrap;
-  }
-
-  const MUSCLE_ICONS = {
-    chest: "assets/icons/chest.svg",
-    triceps: "assets/icons/triceps.svg",
-    lat: "assets/icons/lat.svg",
-    biceps: "assets/icons/biceps.svg",
-    shoulder: "assets/icons/shoulder.svg",
-    legs: "assets/icons/legs.svg"
-  };
-
-  function muscleIconSrc(name) {
-    const key = String(name || "").toLowerCase().trim();
-    if (key.startsWith("chest")) return MUSCLE_ICONS.chest;
-    if (key.startsWith("tri")) return MUSCLE_ICONS.triceps;
-    if (key.startsWith("lat")) return MUSCLE_ICONS.lat;
-    if (key.startsWith("bi")) return MUSCLE_ICONS.biceps;
-    if (key.startsWith("shoulder")) return MUSCLE_ICONS.shoulder;
-    if (key.startsWith("leg")) return MUSCLE_ICONS.legs;
-    return MUSCLE_ICONS.chest;
   }
 
   function renderMuscleHeading(block, collapsed) {
@@ -670,9 +817,7 @@
       "aria-label",
       `${collapsed ? "Expand" : "Collapse"} ${block.muscle}, ${done} of ${total} done`
     );
-    const src = `${muscleIconSrc(block.muscle)}?v=latO`;
     btn.innerHTML = `
-      <img class="muscle-icon" src="${src}" alt="" width="26" height="26" decoding="async" />
       <h3 id="${block.id}-title" class="muscle-title">${block.muscle}</h3>
       <span class="muscle-meta">${done}/${total}</span>
       <span class="muscle-chevron" aria-hidden="true"></span>
@@ -684,10 +829,17 @@
     return btn;
   }
 
-  function renderBlockBody(block, groups) {
+  function renderBlockBody(block, groups, compact) {
     const body = document.createElement("div");
     body.className = "muscle-body";
     body.id = `${block.id}-body`;
+
+    if (compact) {
+      block.exercises.forEach((ex) => {
+        body.append(renderExercise(ex, groups, null, { compact: true }));
+      });
+      return body;
+    }
 
     const rendered = new Set();
     block.exercises.forEach((ex) => {
@@ -696,7 +848,11 @@
       if (g) {
         const members = block.exercises.filter((item) => effectiveGroup(item) === g);
         members.forEach((m) => rendered.add(m.id));
-        body.append(renderSupersetGroup(members, groups, g));
+        if (members.length < 2) {
+          members.forEach((member) => body.append(renderExercise(member, groups, null)));
+        } else {
+          body.append(renderSupersetGroup(members, groups, g));
+        }
       } else {
         rendered.add(ex.id);
         body.append(renderExercise(ex, groups, null));
@@ -707,6 +863,7 @@
   }
 
   function renderSheet(day) {
+    cleanupOrphanSupersets(day);
     const sheet = $("#sheet");
     sheet.replaceChildren();
 
@@ -714,16 +871,23 @@
     header.className = "sheet-header";
     const isRest = !day.blocks.length;
 
+    const eyebrow = document.createElement("p");
+    eyebrow.className = "sheet-eyebrow";
+    eyebrow.textContent = `${day.label} / ${dayPhase(day)}`;
+
     const title = document.createElement("h2");
     title.textContent = day.focus;
 
-    header.append(title);
+    header.append(eyebrow, title);
 
     if (!isRest) {
       const progressWrap = document.createElement("div");
       progressWrap.className = "sheet-progress";
       progressWrap.innerHTML = `
-        <p class="sheet-progress-label" id="progressLabel" aria-live="polite">0 of 0 exercises complete</p>
+        <div class="sheet-progress-meta">
+          <p class="sheet-progress-label" id="progressLabel" aria-live="polite">0 of 0 exercises complete</p>
+          <p class="sheet-progress-pct" id="progressPct">0%</p>
+        </div>
         <div
           class="progress-bar"
           role="progressbar"
@@ -759,26 +923,33 @@
     complete.id = "completeBanner";
     complete.hidden = true;
     complete.innerHTML = `
-      <p><strong>Workout complete</strong></p>
-      <p>Nice work. Reset this day anytime from the footer.</p>
+      <span class="complete-banner-icon" aria-hidden="true">✓</span>
+      <p><strong>That’s a wrap.</strong></p>
+      <p>${day.focus}, complete. Your progress is saved for this week.</p>
     `;
     sheet.append(complete);
 
+    const card = document.createElement("div");
+    card.className = "blocks-card";
+
+    const dayDone = dayProgress(day).complete;
+
     day.blocks.forEach((block) => {
       const { complete: blockDone } = blockProgress(block);
-      const collapsed = isBlockCollapsed(block.id);
+      const collapsed = dayDone ? false : isBlockCollapsed(block.id);
       const section = document.createElement("section");
       section.className = `muscle-block${collapsed ? " is-collapsed" : ""}${blockDone ? " is-complete" : ""}`;
       section.dataset.blockId = block.id;
       section.setAttribute("aria-labelledby", `${block.id}-title`);
       section.append(renderMuscleHeading(block, collapsed));
 
-      const body = renderBlockBody(block, groups);
+      const body = renderBlockBody(block, groups, blockDone && !collapsed);
       if (collapsed) body.hidden = true;
       section.append(body);
-      sheet.append(section);
+      card.append(section);
     });
 
+    sheet.append(card);
     updateProgress(day);
   }
 
@@ -787,12 +958,14 @@
     const label = $("#progressLabel");
     if (label) {
       if (!totalEx) label.textContent = "Rest day";
-      else if (complete) label.textContent = "Workout complete";
       else label.textContent = `${doneEx} of ${totalEx} exercises complete`;
     }
+    const pctEl = $("#progressPct");
+    if (pctEl) pctEl.textContent = `${pct}%`;
     const fill = $("#progressFill");
     if (fill) fill.style.width = `${pct}%`;
     const bar = $(".progress-bar");
+    bar?.classList.toggle("is-complete", complete);
     bar?.setAttribute("aria-valuenow", String(pct));
     bar?.setAttribute(
       "aria-label",
@@ -809,6 +982,7 @@
     renderNav(day);
     renderSheet(day);
     updateSaveHint();
+    syncAutoCollapseButton();
   }
 
   const THEME_KEY = "gym-sheet-theme";
@@ -827,7 +1001,7 @@
     }
     const meta = $("#themeColor");
     if (meta) {
-      meta.setAttribute("content", next === "light" ? "#f4f5f7" : "#0a0b0d");
+      meta.setAttribute("content", next === "light" ? "#f3f3f4" : "#0a0a0a");
     }
     const btn = $("#themeToggle");
     if (btn) {
@@ -855,15 +1029,9 @@
     }
   });
   $("#themeToggle")?.addEventListener("click", toggleTheme);
-  $("#toastUndo")?.addEventListener("click", () => {
-    if (!toastUndoId) return;
-    const day = dayById(state.activeDay);
-    const exercise = allDayExercises(day).find((ex) => ex.id === toastUndoId);
-    if (exercise) {
-      setExerciseDone(exercise, false);
-      hideToast();
-      render();
-    }
+  $("#toastUndo")?.addEventListener("click", undoFromToast);
+  $("#autoCollapseToggle")?.addEventListener("click", () => {
+    setAutoCollapseEnabled(!autoCollapseEnabled());
   });
 
   document.addEventListener("DOMContentLoaded", () => {

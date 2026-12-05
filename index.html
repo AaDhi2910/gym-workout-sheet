@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#0a0b0d" id="themeColor" />
+    <meta name="theme-color" content="#0a0a0a" id="themeColor" />
     <meta name="color-scheme" content="dark light" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -26,7 +26,7 @@
       href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="assets/css/sheet.css?v=autocollapse1" />
+    <link rel="stylesheet" href="assets/css/sheet.css?v=sscollapse1" />
   </head>
   <body>
     <a class="skip-link" href="#sheet">Skip to workout</a>
@@ -34,7 +34,7 @@
     <div class="app">
       <header class="chrome">
         <div class="chrome-top">
-          <h1 class="brand-name">Gym Sheet</h1>
+          <h1 class="brand-name">Aadhi's / Gym Sheet</h1>
           <button
             type="button"
             class="theme-toggle"
@@ -64,6 +64,9 @@
       <footer class="site-footer">
         <span id="saveHint">Saved in this browser</span>
         <div class="footer-actions">
+          <button type="button" class="text-button" id="autoCollapseToggle" aria-pressed="true">
+            Auto-collapse: On
+          </button>
           <button type="button" class="text-button" id="resetWeek">Reset week</button>
           <button type="button" class="text-button" id="resetDay">Reset day</button>
         </div>
@@ -91,7 +94,7 @@
       <button type="button" class="action-sheet-cancel" id="ssSheetCancel">Cancel</button>
     </div>
 
-    <script src="assets/js/workouts.js?v=autocollapse1"></script>
-    <script src="assets/js/app.js?v=autocollapse1"></script>
+    <script src="assets/js/workouts.js?v=sscollapse1"></script>
+    <script src="assets/js/app.js?v=sscollapse1"></script>
   </body>
 </html>
