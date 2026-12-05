@@ -1,0 +1,8 @@
+Muscle icons via Iconify (https://api.iconify.design)
+
+- biceps.svg   — lucide:biceps-flexed
+- legs.svg     — healthicons:leg-24px
+- chest.svg    — game-icons:muscular-torso
+- lat.svg      — mdi:human-handsup
+- triceps.svg  — mdi:arm-flex
+- shoulder.svg — healthicons:body-outline-24px
