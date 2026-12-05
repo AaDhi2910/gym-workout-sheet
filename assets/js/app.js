@@ -7,6 +7,8 @@
   let storageOk = true;
   let ssOpener = null;
   let focusTrapHandler = null;
+  let toastTimer = null;
+  let toastUndoId = null;
 
   function weekKey(date = new Date()) {
     const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
@@ -16,24 +18,6 @@
     const m = String(d.getMonth() + 1).padStart(2, "0");
     const day = String(d.getDate()).padStart(2, "0");
     return `${y}-${m}-${day}`;
-  }
-
-  function formatWeekLabel(key) {
-    const [y, m, d] = key.split("-").map(Number);
-    const start = new Date(y, m - 1, d);
-    const end = new Date(y, m - 1, d + 6);
-    const opts = { month: "short", day: "numeric" };
-    return `${start.toLocaleDateString(undefined, opts)} – ${end.toLocaleDateString(undefined, opts)}`;
-  }
-
-  function formatDayDate(dayId) {
-    const today = new Date();
-    const todayId = DAY_IDS[today.getDay()];
-    const todayIdx = DAY_IDS.indexOf(todayId);
-    const targetIdx = DAY_IDS.indexOf(dayId);
-    const delta = targetIdx - todayIdx;
-    const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() + delta);
-    return date.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
   }
 
   function readRaw(key) {
@@ -191,7 +175,13 @@
       const g = effectiveGroup(ex);
       if (!g) return;
       if (!map.has(g)) {
-        map.set(g, { id: g, index: order.length + 1, members: [] });
+        const index = order.length + 1;
+        map.set(g, {
+          id: g,
+          index,
+          letter: String.fromCharCode(64 + index),
+          members: []
+        });
         order.push(g);
       }
       map.get(g).members.push(ex);
@@ -199,10 +189,59 @@
     return map;
   }
 
+  function isSharedRest(rest) {
+    return /after\s+(pair|both|round)/i.test(rest || "");
+  }
+
+  function formatRest(rest, { stripAfter = false } = {}) {
+    if (!rest) return "";
+    let clean = String(rest).replace(/^Rest\s+/i, "");
+    if (stripAfter) clean = clean.replace(/\s*after\s+(pair|both|round).*$/i, "").trim();
+    return clean
+      .replace(/(\d+)\s*-\s*(\d+)\s*s\b/gi, "$1–$2 sec")
+      .replace(/(\d+)\s*s\b/gi, "$1 sec");
+  }
+
+  function repsLine(ex, inSuperset) {
+    if (inSuperset) {
+      if (!ex.reps) return ex.sets ? `${ex.sets} sets` : "";
+      return /amrap/i.test(ex.reps) ? ex.reps : `${ex.reps} reps`;
+    }
+    if (ex.sets && ex.reps) {
+      return /amrap/i.test(ex.reps)
+        ? `${ex.sets} sets × ${ex.reps}`
+        : `${ex.sets} sets × ${ex.reps} reps`;
+    }
+    if (ex.sets) return `${ex.sets} sets`;
+    if (ex.reps) return /amrap/i.test(ex.reps) ? ex.reps : `${ex.reps} reps`;
+    return "";
+  }
+
   function getFocusable(root) {
     return [...root.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter(
       (el) => !el.hasAttribute("disabled") && el.getAttribute("aria-hidden") !== "true"
     );
+  }
+
+  function hideToast() {
+    const toast = $("#toast");
+    if (toast) toast.hidden = true;
+    toastUndoId = null;
+    if (toastTimer) {
+      clearTimeout(toastTimer);
+      toastTimer = null;
+    }
+  }
+
+  function showCompletedToast(exercise) {
+    const toast = $("#toast");
+    const msg = $("#toastMsg");
+    if (!toast || !msg) return;
+    toastUndoId = exercise.id;
+    msg.textContent = "Exercise completed";
+    toast.hidden = false;
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(hideToast, 4200);
   }
 
   function closeSsSheet() {
@@ -220,14 +259,17 @@
     ssOpener = null;
   }
 
-  function openSsSheet(exercise, opener) {
+  function openSsSheet(exercise, opener, options = {}) {
     ssOpener = opener || document.activeElement;
     const day = dayById(state.activeDay);
     const current = effectiveGroup(exercise);
     const groups = collectGroups(day);
-    const others = allDayExercises(day).filter((ex) => ex.id !== exercise.id);
+    const block = findBlockForExercise(day, exercise.id);
+    const blockExercises = block ? block.exercises : allDayExercises(day);
+    const others = blockExercises.filter((ex) => ex.id !== exercise.id);
 
-    $("#ssSheetSub").textContent = exercise.name;
+    $("#ssSheetTitle").textContent = options.title || "Superset";
+    $("#ssSheetSub").textContent = options.subtitle || exercise.name;
     const actions = $("#ssSheetActions");
     actions.replaceChildren();
 
@@ -235,9 +277,15 @@
       const off = document.createElement("button");
       off.type = "button";
       off.className = "action-choice";
-      off.textContent = "Leave this superset";
+      off.textContent = options.ungroupLabel || "Leave this superset";
       off.addEventListener("click", () => {
-        state.ssOverrides[exercise.id] = false;
+        if (options.dissolveGroup) {
+          groups.get(current)?.members.forEach((member) => {
+            state.ssOverrides[member.id] = false;
+          });
+        } else {
+          state.ssOverrides[exercise.id] = false;
+        }
         writeState(state);
         closeSsSheet();
         render();
@@ -247,10 +295,12 @@
 
     groups.forEach((meta, id) => {
       if (id === current) return;
+      const sameBlock = meta.members.every((m) => blockExercises.some((ex) => ex.id === m.id));
+      if (!sameBlock) return;
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "action-choice";
-      btn.textContent = `Join Superset ${meta.index} · ${ssLabel(id)}`;
+      btn.textContent = `Join Superset ${meta.letter}`;
       btn.addEventListener("click", () => {
         if (id === exercise.supersetGroup) delete state.ssOverrides[exercise.id];
         else state.ssOverrides[exercise.id] = id;
@@ -299,7 +349,7 @@
       const restore = document.createElement("button");
       restore.type = "button";
       restore.className = "action-choice";
-      restore.textContent = `Restore plan · ${ssLabel(exercise.supersetGroup)}`;
+      restore.textContent = `Restore plan · Superset`;
       restore.addEventListener("click", () => {
         delete state.ssOverrides[exercise.id];
         writeState(state);
@@ -353,7 +403,7 @@
     render();
   }
 
-  function startNewWeek() {
+  function resetWeek() {
     const wk = weekKey();
     state.weeks[wk] = { done: {}, collapsed: {} };
     writeState(state);
@@ -370,6 +420,7 @@
     const nav = $("#dayNav");
     nav.replaceChildren();
     const today = todayId();
+
     WEEK.forEach((d) => {
       const btn = document.createElement("button");
       btn.type = "button";
@@ -399,52 +450,46 @@
     });
   }
 
-  function syncRow(article, ex, checkBtn, headBtn) {
+  function syncRow(article, ex, checkBtn) {
     const done = isExerciseDone(ex);
     article.classList.toggle("is-done", done);
     checkBtn.classList.toggle("is-done", done);
     checkBtn.setAttribute("aria-pressed", done ? "true" : "false");
-    const label = done ? `Mark ${ex.name} not done` : `Mark ${ex.name} done`;
-    checkBtn.setAttribute("aria-label", label);
+    checkBtn.setAttribute("aria-label", done ? `Mark ${ex.name} not done` : `Mark ${ex.name} done`);
     const mark = checkBtn.querySelector(".todo-check-mark");
     if (mark) mark.textContent = done ? "✓" : "";
-    if (headBtn) headBtn.setAttribute("aria-label", label);
   }
 
-  function prescriptionLine(ex) {
-    const parts = [];
-    if (ex.sets && ex.reps) {
-      parts.push(/amrap/i.test(ex.reps) ? `${ex.sets} sets × ${ex.reps}` : `${ex.sets} sets × ${ex.reps} reps`);
-    } else if (ex.sets) {
-      parts.push(`${ex.sets} sets`);
-    } else if (ex.reps) {
-      parts.push(ex.reps);
+  function updateBlockChrome(block) {
+    const section = document.querySelector(`[data-block-id="${block.id}"]`);
+    if (!section) return;
+    const { done, total, complete } = blockProgress(block);
+    const meta = section.querySelector(".muscle-meta");
+    if (meta) meta.textContent = `${done}/${total}`;
+    const heading = section.querySelector(".muscle-heading");
+    heading?.classList.toggle("is-complete", complete);
+    section.classList.toggle("is-complete", complete);
+    if (heading) {
+      const collapsed = isBlockCollapsed(block.id);
+      heading.setAttribute(
+        "aria-label",
+        `${collapsed ? "Expand" : "Collapse"} ${block.muscle}, ${done} of ${total} done`
+      );
     }
-    if (ex.rest) parts.push(`Rest ${ex.rest}`);
-    return parts.join(" · ");
   }
 
-  function renderExercise(ex, groups, slotLabel) {
-    const group = effectiveGroup(ex);
-    const groupMeta = group ? groups.get(group) : null;
+  function renderExercise(ex, groups, slotLabel, options = {}) {
+    const inSuperset = Boolean(options.inSuperset);
     const done = isExerciseDone(ex);
     const article = document.createElement("article");
     article.className = `exercise${done ? " is-done" : ""}`;
+    article.dataset.exerciseId = ex.id;
 
-    const top = document.createElement("div");
-    top.className = "exercise-top";
+    const main = document.createElement("div");
+    main.className = "exercise-main";
 
-    const checkBtn = document.createElement("button");
-    checkBtn.type = "button";
-    checkBtn.className = `todo-check${done ? " is-done" : ""}`;
-    checkBtn.setAttribute("aria-pressed", done ? "true" : "false");
-    checkBtn.setAttribute("aria-label", done ? `Mark ${ex.name} not done` : `Mark ${ex.name} done`);
-    checkBtn.innerHTML = `<span class="todo-check-mark" aria-hidden="true">${done ? "✓" : ""}</span>`;
-
-    const head = document.createElement("button");
-    head.type = "button";
-    head.className = "exercise-head";
-    head.setAttribute("aria-label", done ? `Mark ${ex.name} not done` : `Mark ${ex.name} done`);
+    const copy = document.createElement("div");
+    copy.className = "exercise-copy";
 
     const titleRow = document.createElement("div");
     titleRow.className = "exercise-title-row";
@@ -454,53 +499,90 @@
       slot.textContent = slotLabel;
       titleRow.append(slot);
     }
-    const title = document.createElement("h3");
-    title.textContent = ex.name;
-    titleRow.append(title);
+
+    const nameBtn = document.createElement("button");
+    nameBtn.type = "button";
+    nameBtn.className = "exercise-name";
+    nameBtn.textContent = ex.name;
+    if (ex.detail) {
+      nameBtn.setAttribute("aria-expanded", "false");
+      nameBtn.setAttribute("aria-controls", `${ex.id}-detail`);
+      nameBtn.title = "Show technique note";
+    } else {
+      nameBtn.tabIndex = -1;
+      nameBtn.setAttribute("aria-disabled", "true");
+      nameBtn.style.pointerEvents = "none";
+    }
+    titleRow.append(nameBtn);
+    copy.append(titleRow);
 
     const prescription = document.createElement("p");
     prescription.className = "exercise-prescription";
-    prescription.textContent = prescriptionLine(ex);
+    prescription.textContent = repsLine(ex, inSuperset);
+    if (prescription.textContent) copy.append(prescription);
 
-    head.append(titleRow, prescription);
+    const showOwnRest = ex.rest && (!inSuperset || !isSharedRest(ex.rest));
+    if (showOwnRest) {
+      const rest = document.createElement("p");
+      rest.className = "exercise-rest";
+      rest.textContent = `Rest ${formatRest(ex.rest)}`;
+      copy.append(rest);
+    }
+
     if (ex.detail) {
       const detail = document.createElement("p");
       detail.className = "exercise-detail";
+      detail.id = `${ex.id}-detail`;
+      detail.hidden = true;
       detail.textContent = ex.detail;
-      head.append(detail);
+      nameBtn.addEventListener("click", () => {
+        const open = detail.hidden;
+        detail.hidden = !open;
+        nameBtn.setAttribute("aria-expanded", open ? "true" : "false");
+      });
+      copy.append(detail);
     }
 
-    const ssBtn = document.createElement("button");
-    ssBtn.type = "button";
-    ssBtn.className = `ss-link${group ? " is-on" : ""}`;
-    ssBtn.textContent = "Edit";
-    ssBtn.setAttribute("aria-label", `Edit superset for ${ex.name}`);
-    ssBtn.addEventListener("click", (event) => {
-      event.stopPropagation();
-      openSsSheet(ex, ssBtn);
-    });
+    if (!inSuperset) {
+      const menu = document.createElement("button");
+      menu.type = "button";
+      menu.className = "row-menu";
+      menu.setAttribute("aria-label", `Superset options for ${ex.name}`);
+      menu.textContent = "···";
+      menu.addEventListener("click", () => openSsSheet(ex, menu));
+      titleRow.append(menu);
+    }
 
-    const toggleDone = () => {
-      setExerciseDone(ex, !isExerciseDone(ex));
+    const checkBtn = document.createElement("button");
+    checkBtn.type = "button";
+    checkBtn.className = `todo-check${done ? " is-done" : ""}`;
+    checkBtn.setAttribute("aria-pressed", done ? "true" : "false");
+    checkBtn.setAttribute("aria-label", done ? `Mark ${ex.name} not done` : `Mark ${ex.name} done`);
+    checkBtn.innerHTML = `<span class="todo-check-mark" aria-hidden="true">${done ? "✓" : ""}</span>`;
+    checkBtn.addEventListener("click", () => {
+      const next = !isExerciseDone(ex);
+      setExerciseDone(ex, next);
       const day = dayById(state.activeDay);
       const block = findBlockForExercise(day, ex.id);
       if (block) {
         const { complete } = blockProgress(block);
-        const wasCollapsed = isBlockCollapsed(block.id);
-        if (complete !== wasCollapsed) {
+        if (complete !== isBlockCollapsed(block.id)) {
           setBlockCollapsed(block.id, complete);
+          if (next) showCompletedToast(ex);
+          else if (toastUndoId === ex.id) hideToast();
           render();
           return;
         }
+        updateBlockChrome(block);
       }
-      syncRow(article, ex, checkBtn, head);
+      syncRow(article, ex, checkBtn);
       updateProgress(day);
-    };
-    checkBtn.addEventListener("click", toggleDone);
-    head.addEventListener("click", toggleDone);
+      if (next) showCompletedToast(ex);
+      else if (toastUndoId === ex.id) hideToast();
+    });
 
-    top.append(checkBtn, head, ssBtn);
-    article.append(top);
+    main.append(copy, checkBtn);
+    article.append(main);
     return article;
   }
 
@@ -508,32 +590,55 @@
     const meta = groups.get(groupId);
     const wrap = document.createElement("div");
     wrap.className = "superset-group";
-    wrap.style.setProperty("--ss-index", String(meta.index));
 
     const rounds = members[0]?.sets || 3;
-    const restRaw =
+    const sharedRest =
+      members.map((ex) => ex.rest).find((r) => isSharedRest(r)) ||
       members.map((ex) => ex.rest).find((r) => /after/i.test(r || "")) ||
-      members[members.length - 1]?.rest ||
       "";
-    const restClean = restRaw.replace(/^Rest\s+/i, "");
 
     const head = document.createElement("div");
     head.className = "superset-group-head";
-    head.innerHTML = `
-      <p class="superset-group-title">Superset ${meta.index} · ${rounds} rounds</p>
-      <p class="superset-group-sub">${ssLabel(groupId)}${restClean ? ` · Rest ${restClean}` : ""}</p>
-    `;
+
+    const title = document.createElement("p");
+    title.className = "superset-group-title";
+    title.textContent = `Superset ${meta.letter}`;
+
+    const roundsEl = document.createElement("p");
+    roundsEl.className = "superset-group-rounds";
+    roundsEl.textContent = `${rounds} rounds`;
+
+    const menu = document.createElement("button");
+    menu.type = "button";
+    menu.className = "ss-menu";
+    menu.setAttribute("aria-label", `Edit Superset ${meta.letter}`);
+    menu.textContent = "···";
+    menu.addEventListener("click", () => {
+      openSsSheet(members[0], menu, {
+        title: `Superset ${meta.letter}`,
+        subtitle: members.map((m) => m.name).join(" · "),
+        ungroupLabel: "Dissolve this superset",
+        dissolveGroup: true
+      });
+    });
+
+    head.append(title, roundsEl, menu);
     wrap.append(head);
 
     members.forEach((ex, i) => {
-      const slot = `A${i + 1}`;
-      wrap.append(renderExercise(ex, groups, slot));
+      wrap.append(renderExercise(ex, groups, `${meta.letter}${i + 1}`, { inSuperset: true }));
     });
+
+    if (sharedRest) {
+      const rest = document.createElement("p");
+      rest.className = "superset-group-rest";
+      rest.textContent = `Rest ${formatRest(sharedRest, { stripAfter: true })} after both`;
+      wrap.append(rest);
+    }
 
     return wrap;
   }
 
-  /* Icons from Iconify (Twemoji / Game Icons / Hugeicons / MDI), saved locally */
   const MUSCLE_ICONS = {
     chest: "assets/icons/chest.svg",
     triceps: "assets/icons/triceps.svg",
@@ -579,23 +684,68 @@
     return btn;
   }
 
+  function renderBlockBody(block, groups) {
+    const body = document.createElement("div");
+    body.className = "muscle-body";
+    body.id = `${block.id}-body`;
+
+    const rendered = new Set();
+    block.exercises.forEach((ex) => {
+      if (rendered.has(ex.id)) return;
+      const g = effectiveGroup(ex);
+      if (g) {
+        const members = block.exercises.filter((item) => effectiveGroup(item) === g);
+        members.forEach((m) => rendered.add(m.id));
+        body.append(renderSupersetGroup(members, groups, g));
+      } else {
+        rendered.add(ex.id);
+        body.append(renderExercise(ex, groups, null));
+      }
+    });
+
+    return body;
+  }
+
   function renderSheet(day) {
     const sheet = $("#sheet");
     sheet.replaceChildren();
 
     const header = document.createElement("header");
     header.className = "sheet-header";
-    const isToday = day.id === todayId();
-    header.innerHTML = `
-      <p class="sheet-date">${formatDayDate(day.id)}${isToday ? " · Today" : ""}</p>
-      <h2>${day.focus}</h2>
-      <p class="sheet-note">${day.note || ""}</p>
-      <p class="sheet-week">Week of ${formatWeekLabel(ensureWeek())}</p>
-    `;
-    sheet.append(header);
-    updateProgress(day);
+    const isRest = !day.blocks.length;
 
-    if (!day.blocks.length) {
+    const title = document.createElement("h2");
+    title.textContent = day.focus;
+
+    header.append(title);
+
+    if (!isRest) {
+      const progressWrap = document.createElement("div");
+      progressWrap.className = "sheet-progress";
+      progressWrap.innerHTML = `
+        <p class="sheet-progress-label" id="progressLabel" aria-live="polite">0 of 0 exercises complete</p>
+        <div
+          class="progress-bar"
+          role="progressbar"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow="0"
+          aria-label="Exercises completed"
+        >
+          <div class="progress-fill" id="progressFill"></div>
+        </div>
+      `;
+      header.append(progressWrap);
+    } else if (day.note) {
+      const note = document.createElement("p");
+      note.className = "sheet-note";
+      note.textContent = day.note;
+      header.append(note);
+    }
+
+    sheet.append(header);
+
+    if (isRest) {
       const empty = document.createElement("div");
       empty.className = "empty-day";
       empty.innerHTML = `<p>Rest day</p><p>Pick another day above when you’re ready.</p>`;
@@ -610,7 +760,7 @@
     complete.hidden = true;
     complete.innerHTML = `
       <p><strong>Workout complete</strong></p>
-      <p>Nice work. Reset this day anytime, or start a new week when Monday comes.</p>
+      <p>Nice work. Reset this day anytime from the footer.</p>
     `;
     sheet.append(complete);
 
@@ -619,30 +769,12 @@
       const collapsed = isBlockCollapsed(block.id);
       const section = document.createElement("section");
       section.className = `muscle-block${collapsed ? " is-collapsed" : ""}${blockDone ? " is-complete" : ""}`;
+      section.dataset.blockId = block.id;
       section.setAttribute("aria-labelledby", `${block.id}-title`);
       section.append(renderMuscleHeading(block, collapsed));
 
-      const body = document.createElement("div");
-      body.className = "muscle-body";
-      body.id = `${block.id}-body`;
+      const body = renderBlockBody(block, groups);
       if (collapsed) body.hidden = true;
-
-      let i = 0;
-      while (i < block.exercises.length) {
-        const ex = block.exercises[i];
-        const g = effectiveGroup(ex);
-        if (g) {
-          const members = [];
-          while (i < block.exercises.length && effectiveGroup(block.exercises[i]) === g) {
-            members.push(block.exercises[i]);
-            i += 1;
-          }
-          body.append(renderSupersetGroup(members, groups, g));
-        } else {
-          body.append(renderExercise(ex, groups, null));
-          i += 1;
-        }
-      }
       section.append(body);
       sheet.append(section);
     });
@@ -653,16 +785,16 @@
   function updateProgress(day) {
     const { doneEx, totalEx, pct, complete } = dayProgress(day);
     const label = $("#progressLabel");
-    if (!totalEx) {
-      label.textContent = "Rest day";
-    } else if (complete) {
-      label.textContent = "Done";
-    } else {
-      label.textContent = `${doneEx}/${totalEx}`;
+    if (label) {
+      if (!totalEx) label.textContent = "Rest day";
+      else if (complete) label.textContent = "Workout complete";
+      else label.textContent = `${doneEx} of ${totalEx} exercises complete`;
     }
-    $("#progressFill").style.width = `${pct}%`;
-    $(".progress-bar")?.setAttribute("aria-valuenow", String(pct));
-    $(".progress-bar")?.setAttribute(
+    const fill = $("#progressFill");
+    if (fill) fill.style.width = `${pct}%`;
+    const bar = $(".progress-bar");
+    bar?.setAttribute("aria-valuenow", String(pct));
+    bar?.setAttribute(
       "aria-label",
       totalEx ? `${doneEx} of ${totalEx} exercises completed` : "Rest day"
     );
@@ -699,7 +831,10 @@
     }
     const btn = $("#themeToggle");
     if (btn) {
-      btn.setAttribute("aria-label", next === "light" ? "Switch to dark mode" : "Switch to light mode");
+      btn.setAttribute(
+        "aria-label",
+        next === "light" ? "Switch to dark mode" : "Switch to light mode"
+      );
     }
   }
 
@@ -714,12 +849,22 @@
     if (!day.blocks.length) return;
     if (confirm(`Clear checks for ${day.label} this week?`)) clearDayChecks(day.id);
   });
-  $("#newWeek")?.addEventListener("click", () => {
-    if (confirm("Start a new week? This clears all done marks for the current week. Superset preferences stay.")) {
-      startNewWeek();
+  $("#resetWeek")?.addEventListener("click", () => {
+    if (confirm("Reset this week? This clears all done marks for the current week. Superset preferences stay.")) {
+      resetWeek();
     }
   });
   $("#themeToggle")?.addEventListener("click", toggleTheme);
+  $("#toastUndo")?.addEventListener("click", () => {
+    if (!toastUndoId) return;
+    const day = dayById(state.activeDay);
+    const exercise = allDayExercises(day).find((ex) => ex.id === toastUndoId);
+    if (exercise) {
+      setExerciseDone(exercise, false);
+      hideToast();
+      render();
+    }
+  });
 
   document.addEventListener("DOMContentLoaded", () => {
     applyTheme(currentTheme());
