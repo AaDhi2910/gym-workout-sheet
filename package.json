@@ -1,0 +1,10 @@
+{
+  "name": "gym-workout-sheet",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Static weekly gym workout sheet with supersets and set tracking.",
+  "scripts": {
+    "// preview": "Local static server at http://localhost:8766",
+    "preview": "python3 -m http.server 8766"
+  }
+}

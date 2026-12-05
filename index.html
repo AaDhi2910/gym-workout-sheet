@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#141414" />
+    <meta name="description" content="Weekly gym workout sheet with day plans and supersets." />
+    <title>Gym Workout Sheet</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Mono:wght@500;600&family=Manrope:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="assets/css/sheet.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#sheet">Skip to workout</a>
+
+    <header class="topbar">
+      <div class="brand">
+        <p class="brand-kicker">Weekly lift log</p>
+        <p class="brand-name">Gym Workout Sheet</p>
+      </div>
+      <div class="brand-day" id="brandDay" aria-hidden="true">Thu</div>
+    </header>
+
+    <section class="hero" aria-labelledby="hero-title">
+      <h1 id="hero-title">Train the day. Check the sets.</h1>
+      <p>
+        Pick a day, run the plan, tick sets as you finish. Supersets are marked and can be toggled
+        per exercise.
+      </p>
+    </section>
+
+    <div class="progress-card" aria-live="polite">
+      <div class="progress-meta">
+        <span id="progressLabel">No sets</span>
+        <span id="progressPct">0%</span>
+      </div>
+      <div
+        class="progress-bar"
+        role="progressbar"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-valuenow="0"
+        aria-label="Sets completed today"
+      >
+        <div class="progress-fill" id="progressFill"></div>
+      </div>
+    </div>
+
+    <nav class="day-nav" id="dayNav" aria-label="Workout days"></nav>
+
+    <main class="sheet" id="sheet"></main>
+
+    <footer class="site-footer">
+      <span>AaDhi · gym-workout-sheet</span>
+      <span>Checks stay on this device</span>
+    </footer>
+
+    <script src="assets/js/workouts.js"></script>
+    <script src="assets/js/app.js"></script>
+  </body>
+</html>
