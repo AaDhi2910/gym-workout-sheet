@@ -98,7 +98,8 @@
   }
 
   let state = migrateState();
-  if (!state.activeDay) state.activeDay = defaultDayId();
+  // Always open on the browser's current weekday; day tabs still switch for the session.
+  state.activeDay = defaultDayId();
   if (!state.ssOverrides) state.ssOverrides = {};
   if (!state.ssLabels) state.ssLabels = {};
   if (!state.weeks) state.weeks = {};
