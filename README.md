@@ -1,22 +1,20 @@
 # Gym Workout Sheet
 
-Static weekly workout log. Pick a day, run the lifts, tick sets, toggle supersets.
+Mobile-first weekly lift log. Day strip, big set taps, toggleable supersets. Checks stay on the phone.
 
-## Thursday (filled)
+## Split
 
-**Lat**
+| Day | Focus |
+| --- | --- |
+| Mon | Chest · Triceps |
+| Tue | Shoulder · Legs |
+| Wed | Rest / Mobility |
+| Thu | Lat · Biceps |
+| Fri | Chest · Triceps |
+| Sat | Shoulder · Legs |
+| Sun | Rest |
 
-- Rowing front + back *(superset)*
-- Straight bar pulldown + seated rowing *(superset)*
-- V-bar rowing
-
-**Biceps**
-
-- Bent rod curl + spider curl *(superset, toggleable)*
-- Preacher curl — hammer rod
-- Reverse curl
-
-Other weekdays are placeholders until you add them in `assets/js/workouts.js`.
+Supersets are pre-paired on each training day (tap **Superset options** to change).
 
 ## Local preview
 
@@ -28,4 +26,5 @@ Open http://localhost:8766
 
 ## GitHub Pages
 
-Enable Pages on this repo (Settings → Pages → Deploy from `main` / root).
+Settings → Pages → Deploy from branch → `main` / root  
+Live: https://aadhi2910.github.io/gym-workout-sheet/
