@@ -126,29 +126,33 @@ button {
 
 .chrome-top {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: minmax(3.5rem, 1fr) auto minmax(3.5rem, 1fr);
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.35rem;
 }
 
 .brand-name {
   margin: 0;
-  font-size: clamp(0.95rem, 3.8vw, 1.15rem);
+  font-size: clamp(0.88rem, 3.4vw, 1.1rem);
   font-weight: 700;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
   text-align: center;
   white-space: nowrap;
+  line-height: 1.15;
 }
 
 .chrome-count {
   margin: 0;
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   font-weight: 600;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
   text-align: left;
-  line-height: 1.2;
+  line-height: 1.15;
   max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .theme-toggle {
@@ -320,7 +324,28 @@ html[data-theme="light"] .theme-toggle .icon-sun {
   display: flex;
   align-items: center;
   gap: 0.45rem;
+  width: 100%;
   margin: 0.15rem 0 0.35rem;
+  padding: 0.35rem 0.15rem;
+  min-height: var(--touch);
+  border: 0;
+  border-radius: 0.45rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.muscle-heading:focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 2px;
+}
+
+.muscle-heading.is-complete .muscle-title,
+.muscle-block.is-complete .muscle-meta {
+  color: color-mix(in srgb, var(--signal) 70%, var(--muted));
 }
 
 .muscle-icon {
@@ -338,6 +363,42 @@ html[data-theme="light"] .theme-toggle .icon-sun {
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--muted);
+  flex: 1;
+  min-width: 0;
+}
+
+.muscle-meta {
+  font-size: 0.72rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  flex: none;
+}
+
+.muscle-chevron {
+  width: 0.55rem;
+  height: 0.55rem;
+  flex: none;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(45deg);
+  transition: transform 0.18s ease;
+  opacity: 0.75;
+  margin: 0 0.15rem 0.2rem 0.1rem;
+}
+
+.muscle-block.is-collapsed .muscle-chevron {
+  transform: rotate(-45deg);
+  margin-bottom: 0;
+}
+
+.muscle-body {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.muscle-block.is-collapsed .muscle-body {
+  display: none;
 }
 
 .superset-group {

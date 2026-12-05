@@ -100,14 +100,41 @@
 
   function ensureWeek() {
     const wk = weekKey();
-    if (!state.weeks[wk]) state.weeks[wk] = { done: {} };
+    if (!state.weeks[wk]) state.weeks[wk] = { done: {}, collapsed: {} };
+    if (!state.weeks[wk].done) state.weeks[wk].done = {};
+    if (!state.weeks[wk].collapsed) state.weeks[wk].collapsed = {};
     return wk;
   }
 
   function currentDone() {
     const wk = ensureWeek();
-    if (!state.weeks[wk].done) state.weeks[wk].done = {};
     return state.weeks[wk].done;
+  }
+
+  function currentCollapsed() {
+    const wk = ensureWeek();
+    return state.weeks[wk].collapsed;
+  }
+
+  function isBlockCollapsed(blockId) {
+    return Boolean(currentCollapsed()[blockId]);
+  }
+
+  function setBlockCollapsed(blockId, collapsed) {
+    const map = currentCollapsed();
+    if (collapsed) map[blockId] = true;
+    else delete map[blockId];
+    writeState(state);
+  }
+
+  function blockProgress(block) {
+    const total = block.exercises.length;
+    const done = block.exercises.filter(isExerciseDone).length;
+    return { total, done, complete: total > 0 && done === total };
+  }
+
+  function findBlockForExercise(day, exerciseId) {
+    return day.blocks.find((block) => block.exercises.some((ex) => ex.id === exerciseId)) || null;
   }
 
   function dayById(id) {
@@ -315,10 +342,12 @@
   function clearDayChecks(dayId) {
     const day = dayById(dayId);
     const map = currentDone();
+    const collapsed = currentCollapsed();
     day.blocks.forEach((block) => {
       block.exercises.forEach((ex) => {
         delete map[ex.id];
       });
+      delete collapsed[block.id];
     });
     writeState(state);
     render();
@@ -326,7 +355,7 @@
 
   function startNewWeek() {
     const wk = weekKey();
-    state.weeks[wk] = { done: {} };
+    state.weeks[wk] = { done: {}, collapsed: {} };
     writeState(state);
     render();
   }
@@ -453,8 +482,19 @@
 
     const toggleDone = () => {
       setExerciseDone(ex, !isExerciseDone(ex));
+      const day = dayById(state.activeDay);
+      const block = findBlockForExercise(day, ex.id);
+      if (block) {
+        const { complete } = blockProgress(block);
+        const wasCollapsed = isBlockCollapsed(block.id);
+        if (complete !== wasCollapsed) {
+          setBlockCollapsed(block.id, complete);
+          render();
+          return;
+        }
+      }
       syncRow(article, ex, checkBtn, head);
-      updateProgress(dayById(state.activeDay));
+      updateProgress(day);
     };
     checkBtn.addEventListener("click", toggleDone);
     head.addEventListener("click", toggleDone);
@@ -514,15 +554,29 @@
     return MUSCLE_ICONS.chest;
   }
 
-  function renderMuscleHeading(block) {
-    const wrap = document.createElement("div");
-    wrap.className = "muscle-heading";
+  function renderMuscleHeading(block, collapsed) {
+    const { done, total, complete } = blockProgress(block);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `muscle-heading${complete ? " is-complete" : ""}`;
+    btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+    btn.setAttribute("aria-controls", `${block.id}-body`);
+    btn.setAttribute(
+      "aria-label",
+      `${collapsed ? "Expand" : "Collapse"} ${block.muscle}, ${done} of ${total} done`
+    );
     const src = `${muscleIconSrc(block.muscle)}?v=latO`;
-    wrap.innerHTML = `
+    btn.innerHTML = `
       <img class="muscle-icon" src="${src}" alt="" width="26" height="26" decoding="async" />
       <h3 id="${block.id}-title" class="muscle-title">${block.muscle}</h3>
+      <span class="muscle-meta">${done}/${total}</span>
+      <span class="muscle-chevron" aria-hidden="true"></span>
     `;
-    return wrap;
+    btn.addEventListener("click", () => {
+      setBlockCollapsed(block.id, !isBlockCollapsed(block.id));
+      render();
+    });
+    return btn;
   }
 
   function renderSheet(day) {
@@ -561,10 +615,17 @@
     sheet.append(complete);
 
     day.blocks.forEach((block) => {
+      const { complete: blockDone } = blockProgress(block);
+      const collapsed = isBlockCollapsed(block.id);
       const section = document.createElement("section");
-      section.className = "muscle-block";
+      section.className = `muscle-block${collapsed ? " is-collapsed" : ""}${blockDone ? " is-complete" : ""}`;
       section.setAttribute("aria-labelledby", `${block.id}-title`);
-      section.append(renderMuscleHeading(block));
+      section.append(renderMuscleHeading(block, collapsed));
+
+      const body = document.createElement("div");
+      body.className = "muscle-body";
+      body.id = `${block.id}-body`;
+      if (collapsed) body.hidden = true;
 
       let i = 0;
       while (i < block.exercises.length) {
@@ -576,13 +637,13 @@
             members.push(block.exercises[i]);
             i += 1;
           }
-          // Also include members of same group from later in this block only — already consecutive walk
-          section.append(renderSupersetGroup(members, groups, g));
+          body.append(renderSupersetGroup(members, groups, g));
         } else {
-          section.append(renderExercise(ex, groups, null));
+          body.append(renderExercise(ex, groups, null));
           i += 1;
         }
       }
+      section.append(body);
       sheet.append(section);
     });
 
@@ -595,9 +656,9 @@
     if (!totalEx) {
       label.textContent = "Rest day";
     } else if (complete) {
-      label.textContent = "Workout complete";
+      label.textContent = "Done";
     } else {
-      label.textContent = `${doneEx} of ${totalEx} exercises`;
+      label.textContent = `${doneEx}/${totalEx}`;
     }
     $("#progressFill").style.width = `${pct}%`;
     $(".progress-bar")?.setAttribute("aria-valuenow", String(pct));
